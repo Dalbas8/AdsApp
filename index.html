@@ -173,9 +173,9 @@ textarea.vali{padding:12px 14px;min-height:96px;resize:vertical}
 .raadio-grupp legend{font-weight:600;margin-bottom:6px;padding:0}
 .raadio-grupp label{position:relative}
 .raadio-grupp input{position:absolute;opacity:0;width:100%;height:100%;margin:0;cursor:pointer}
-.raadio-grupp span{display:inline-flex;align-items:center;min-height:48px;padding:0 16px;border-radius:14px;border:1.5px solid var(--joon);background:var(--pind);font-weight:500}
-.raadio-grupp input:checked+span{border-color:var(--pohi-tekst);background:var(--pehme);font-weight:600;box-shadow:inset 0 0 0 1px var(--pohi-tekst)}
-.raadio-grupp input:focus-visible+span{outline:3px solid var(--fookus);outline-offset:2px}
+.raadio-grupp label span{display:inline-flex;align-items:center;min-height:48px;padding:0 16px;border-radius:14px;border:1.5px solid var(--joon);background:var(--pind);font-weight:500}
+.raadio-grupp label input:checked+span{border-color:var(--pohi-tekst);background:var(--pehme);font-weight:600;box-shadow:inset 0 0 0 1px var(--pohi-tekst)}
+.raadio-grupp label input:focus-visible+span{outline:3px solid var(--fookus);outline-offset:2px}
 .margekast{display:flex;gap:12px;align-items:center;min-height:48px;cursor:pointer}
 .margekast input{width:24px;height:24px;accent-color:var(--pohi);flex:none;margin:0}
 .lyliti{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:52px}
@@ -418,6 +418,7 @@ select.vali{appearance:auto}
 .toode .lemmik{position:absolute;right:2px;bottom:6px;width:48px;height:48px;border:0;background:none;color:#555;display:flex;align-items:center;justify-content:center}
 .toode .lemmik[aria-pressed="true"]{color:#C81E4A}.toode .lemmik[aria-pressed="true"] svg{fill:currentColor}
 .toode .linnuke{pointer-events:none}
+.raadio-grupp .viga-tekst{flex-basis:100%;width:100%}
 .vahe>.raadio-grupp,.valjad>.raadio-grupp{margin-top:16px}
 .toode .vana{display:block;margin:0}
 a.noue .tempel{top:auto;bottom:14px;right:12px;transform:rotate(-6deg);font-size:14px;padding:2px 8px;border-width:2px}
@@ -474,11 +475,11 @@ const tekstid = {
     jataVahele: "Puuduta, et jätkata",
     liituPealkiri: "Tere tulemast!",
     liituLause: "Räägi endast natuke, siis näitame ainult sulle sobivaid pakkumisi.",
-    synniaeg: "Sünniaeg", sugu: "Sugu", asukoht: "Asukoht",
+    synniaeg: "Sünniaeg", synniaegNaidis: "pp.kk.aaaa", synniaegAbi: "Kirjuta päev, kuu ja aasta, näiteks 05.03.1998.", vigaSynniVale: "Sellist kuupäeva ei ole. Kirjuta päev, kuu ja aasta, näiteks 05.03.1998.", sugu: "Sugu", asukoht: "Asukoht",
     suguNaine: "Naine", suguMees: "Mees", suguMuu: "Muu", suguEi: "Eelistan mitte öelda",
     liitu: "Liitu", andmedPrivaatsed: "Neid andmeid poed ei näe.",
-    vigaSynniTyhi: "Vali oma sünniaeg.",
-    vigaSynniTulevik: "Sünniaeg ei saa olla tulevikus. Vali õige kuupäev.",
+    vigaSynniTyhi: "Kirjuta oma sünniaeg.",
+    vigaSynniTulevik: "Sünniaeg ei saa olla tulevikus. Kirjuta õige kuupäev.",
     vigaSynniNoor: "AdsAppiga saab liituda alates 13. eluaastast.",
     vigaSuguTyhi: "Vali üks variant.",
     tereTulemast: "Tere tulemast!",
@@ -1422,15 +1423,36 @@ Object.assign(tekstid.et, {
 const VIGA = {};
 const vigaHtml = k => VIGA[k] ? `<div class="viga-tekst ik-s" id="viga-${k}" role="alert">${ik("CircleAlert")}<span>${VIGA[k]}</span></div>` : "";
 let LV = { synniaeg: "", sugu: "", linn: "Tallinn" };
+/* Sünniaeg kirjutatakse käsitsi: 05.03.1998, 5.3.1998, 05/03/1998, 05031998 või 1998-03-05 -> "1998-03-05" */
+function loeSynniaeg(s) {
+  s = String(s).trim().replace(/^(\d{2})(\d{2})(\d{4})$/, "$1.$2.$3");
+  let m = s.match(/^(\d{1,2})[.\/\-\s]+(\d{1,2})[.\/\-\s]+(\d{4})\.?$/), a, k, p;
+  if (m) [, p, k, a] = m; else if ((m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/))) [, a, k, p] = m; else return s ? "vale" : "";
+  const d = new Date(+a, +k - 1, +p);
+  return +a >= 1900 && d.getMonth() === +k - 1 && d.getDate() === +p ? kpKohalik(d) : "vale";
+}
+const synniaegTekst = s => /^\d{4}-\d{2}-\d{2}$/.test(s || "") ? s.split("-").reverse().join(".") : "";
+/* punktid lisanduvad kirjutades ise; kustutamist ei segata */
+SISEND.synniaeg = el => {
+  const enne = el.dataset.enne || ""; let v = el.value;
+  if (v.length > enne.length && el.selectionStart === v.length) {
+    if (/^\d{8}$/.test(v)) v = v.replace(/(\d{2})(\d{2})(\d{4})/, "$1.$2.$3");
+    else v = v.replace(/[,\/\s]/g, ".").replace(/\.{2,}/g, ".").replace(/^(\d{2})(\d)/, "$1.$2").replace(/^(\d{1,2}\.\d{2})(\d)/, "$1.$2");
+    if (/^\d{2}$/.test(v) || /^\d{1,2}\.\d{2}$/.test(v)) v += ".";
+    el.value = v;
+  }
+  el.dataset.enne = el.value;
+};
 function kontrolliSynniaega(s) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(s) || +s.slice(0, 4) < 1900) return t("vigaSynniTyhi");
+  if (!s) return t("vigaSynniTyhi");
+  if (s === "vale") return t("vigaSynniVale");
   if (s > tanaKp()) return t("vigaSynniTulevik");
   const d = new Date(); d.setFullYear(d.getFullYear() - 13);
   return s > kpKohalik(d) ? t("vigaSynniNoor") : "";
 }
 const SOOD = [["naine", "suguNaine"], ["mees", "suguMees"], ["muu", "suguMuu"], ["ei", "suguEi"]];
 function isikuValjad(v) {
-  return `<div><label class="vali-silt" for="f-synd">${t("synniaeg")}</label><input class="vali" type="date" id="f-synd" name="synniaeg" min="1900-01-01" value="${esc(v.synniaeg)}" ${VIGA.synd ? 'aria-invalid="true" aria-describedby="viga-synd"' : ""}>${vigaHtml("synd")}</div>
+  return `<div><label class="vali-silt" for="f-synd">${t("synniaeg")}</label><input class="vali" type="text" inputmode="numeric" id="f-synd" name="synniaeg" maxlength="10" autocomplete="bday" placeholder="${t("synniaegNaidis")}" data-sisend="synniaeg" value="${esc(VIGA.syndV != null ? VIGA.syndV : synniaegTekst(v.synniaeg))}" aria-describedby="synd-abi${VIGA.synd ? " viga-synd" : ""}" ${VIGA.synd ? `aria-invalid="true"` : ""}><div class="abi" id="synd-abi" style="margin-top:6px">${t("synniaegAbi")}</div>${vigaHtml("synd")}</div>
   <fieldset class="raadio-grupp"><legend>${t("sugu")}</legend>${SOOD.map(([id, k]) => `<label><input type="radio" name="sugu" value="${id}" ${v.sugu === id ? "checked" : ""}><span>${t(k)}</span></label>`).join("")}${vigaHtml("sugu")}</fieldset>
   <div><label class="vali-silt" for="f-linn">${t("asukoht")}</label><select class="vali" id="f-linn" name="linn">${LINNAD.map(l => `<option ${v.linn === l ? "selected" : ""}>${l}</option>`).join("")}</select></div>`;
 }
@@ -1439,8 +1461,8 @@ VAATED.liitu = () => {
   return { ilma: true, tiitel: t("liitu"), html: `<form class="vahe valjad" data-vorm="liitu" novalidate style="padding-top:16px"><div style="font-size:28px;color:var(--pohi-tekst)">${logo()}</div><h1>${t("liituPealkiri")}</h1><p>${t("liituLause")}</p>${isikuValjad(LV)}<button class="nupp" type="submit">${t("liitu")}</button><p class="abi ik-s">${ik("ShieldCheck")} ${t("andmedPrivaatsed")}</p></form>` };
 };
 VORM.liitu = f => {
-  const d = new FormData(f); LV = { synniaeg: d.get("synniaeg") || "", sugu: d.get("sugu") || "", linn: d.get("linn") };
-  VIGA.synd = kontrolliSynniaega(LV.synniaeg); VIGA.sugu = LV.sugu ? "" : t("vigaSuguTyhi");
+  const d = new FormData(f); const kirjutatud = d.get("synniaeg") || ""; LV = { synniaeg: loeSynniaeg(kirjutatud), sugu: d.get("sugu") || "", linn: d.get("linn") };
+  VIGA.synd = kontrolliSynniaega(LV.synniaeg); VIGA.syndV = VIGA.synd ? kirjutatud : null; VIGA.sugu = LV.sugu ? "" : t("vigaSuguTyhi");
   if (VIGA.synd || VIGA.sugu) { render(); const e = $("[aria-invalid]"); if (e) e.focus(); return; }
   S.profiil = { ...LV, hyydnimi: "Klient" + Math.floor(1000 + Math.random() * 9000), kood: suvaKood(8), kutse: suvaKood(6) };
   salvesta();
@@ -1849,8 +1871,8 @@ VAATED.profiil = () => {
 };
 ACT[""] = () => { };
 VORM.profiil = f => {
-  const d = new FormData(f), nimi = (d.get("hyydnimi") || "").trim(), s = d.get("synniaeg") || "", hv = HV;
-  VIGA.nimi = nimi.length < 2 || nimi.length > 24 ? t("vigaHyydnimi") : ""; VIGA.nimiV = VIGA.nimi ? nimi : null; VIGA.synd = kontrolliSynniaega(s); VIGA.sugu = "";
+  const d = new FormData(f), nimi = (d.get("hyydnimi") || "").trim(), kirjutatud = d.get("synniaeg") || "", s = loeSynniaeg(kirjutatud), hv = HV;
+  VIGA.nimi = nimi.length < 2 || nimi.length > 24 ? t("vigaHyydnimi") : ""; VIGA.nimiV = VIGA.nimi ? nimi : null; VIGA.synd = kontrolliSynniaega(s); VIGA.syndV = VIGA.synd ? kirjutatud : null; VIGA.sugu = "";
   if (!VIGA.nimi) S.profiil.hyydnimi = nimi; if (!VIGA.synd) S.profiil.synniaeg = s;
   S.profiil.sugu = d.get("sugu") || S.profiil.sugu; S.profiil.linn = d.get("linn"); S.huvid = hv; salvesta(); render();
   if (VIGA.nimi || VIGA.synd) { const e = $("[aria-invalid]"); if (e) e.focus(); } else toast(t("salvestatud"));
